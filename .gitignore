@@ -11,3 +11,5 @@ __pycache__/
 *.pfx
 secrets/
 config/1password-reference.env
+.vercel/
+.vercel_python_packages/
