@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A local, stdin-only EIP-1559 signer for reviewed Sepolia transactions with 1Password key retrieval.">
+  <title>1Password Ephemeral EVM Signer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #ecf3ef;
+      --muted: #9eada5;
+      --canvas: #0a0f0d;
+      --panel: #111915;
+      --line: #294034;
+      --accent: #72f0af;
+      --orange: #ffb866;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: radial-gradient(circle at 12% 0%, #163725 0, transparent 33rem), var(--canvas);
+      color: var(--ink);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      line-height: 1.6;
+    }
+    main { max-width: 1120px; margin: auto; padding: 48px 24px 72px; }
+    .eyebrow { color: var(--accent); font-size: .76rem; letter-spacing: .12em; text-transform: uppercase; }
+    h1 { font-family: ui-sans-serif, system-ui, sans-serif; font-size: clamp(2.4rem, 7vw, 5.8rem); letter-spacing: -.065em; line-height: .95; max-width: 900px; margin: 16px 0 20px; }
+    h2 { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 1.4rem; margin: 0 0 14px; letter-spacing: -.03em; }
+    .lede { color: #c1d2c8; font-size: clamp(1rem, 2vw, 1.24rem); max-width: 760px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 30px 0 48px; }
+    a.button { border: 1px solid var(--accent); color: var(--canvas); background: var(--accent); border-radius: 7px; padding: 10px 14px; font-weight: 800; text-decoration: none; }
+    a.button.alt { background: transparent; color: var(--accent); }
+    .terminal, .card { border: 1px solid var(--line); background: color-mix(in srgb, var(--panel) 88%, transparent); border-radius: 12px; }
+    .terminal { padding: 18px; overflow-x: auto; color: #bdeacc; font-size: .9rem; }
+    .terminal strong { color: var(--orange); }
+    .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 48px 0; }
+    .card { padding: 20px; }
+    .card p { margin: 0; color: var(--muted); font-size: .9rem; }
+    .media { margin: 56px 0; }
+    .hero-media, .shot { border: 1px solid var(--line); border-radius: 10px; background: #050806; width: 100%; display: block; }
+    .shot-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 16px; }
+    .shot { aspect-ratio: 16 / 9; object-fit: cover; }
+    .videos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+    .video-link { display: block; padding: 18px; color: var(--ink); text-decoration: none; }
+    .video-link span { color: var(--accent); display: block; font-size: .76rem; text-transform: uppercase; letter-spacing: .1em; margin-bottom: 6px; }
+    footer { border-top: 1px solid var(--line); padding-top: 22px; color: var(--muted); font-size: .82rem; }
+    code { color: var(--orange); }
+    @media (max-width: 720px) { .grid, .videos { grid-template-columns: 1fr; } main { padding: 32px 16px 52px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">Sepolia-only · EIP-1559 · local signing</p>
+    <h1>Review first.<br>Sign locally.</h1>
+    <p class="lede">A small signing boundary for an unsigned Sepolia transaction: 1Password resolves a dedicated testnet key directly into stdin, the local signer produces a type-2 payload, and no RPC call or broadcast occurs.</p>
+    <div class="actions">
+      <a class="button" href="https://github.com/DanDo385/op-ephemeral-evm-signer">Read the source on GitHub</a>
+      <a class="button alt" href="https://www.youtube.com/watch?v=DSN4aAzx74M">Watch short walkthrough</a>
+    </div>
+
+    <section class="terminal" aria-label="Signing flow">
+      <strong>$</strong> OP_CACHE=false op read "$OP_EVM_PRIVATE_KEY_REF" | .venv/bin/python bin/op-evm-sign --tx-json examples/sepolia-transfer.json<br>
+      <span>1Password vault → stdin pipe → local signer RAM → signed transaction JSON</span>
+    </section>
+
+    <section class="grid" aria-label="Security boundaries">
+      <article class="card"><h2>Reviewable</h2><p>Review mode renders every accepted transaction field, including calldata and access lists, before key input is read.</p></article>
+      <article class="card"><h2>Constrained</h2><p>The sample boundary accepts Sepolia type-2 transactions and rejects unsupported fields before private-key ingestion.</p></article>
+      <article class="card"><h2>Non-custodial</h2><p>1Password is secret retrieval, not an HSM. The key reaches local process memory briefly to sign. No plaintext keyfile or key-bearing argument is used.</p></article>
+    </section>
+
+    <section class="media" aria-labelledby="evidence">
+      <p class="eyebrow">Terminal evidence</p>
+      <h2 id="evidence">Actual CLI review states</h2>
+      <img class="hero-media" src="/gif/preview.gif" alt="Rotating terminal preview of signer review and validation commands">
+      <div class="shot-grid">
+        <img class="shot" src="/screenshots/03-zero-value-review.png" alt="Sepolia zero-value transaction review output">
+        <img class="shot" src="/screenshots/04-calldata-access-list-review.png" alt="Calldata and access-list review output">
+        <img class="shot" src="/screenshots/05-pre-key-rejection.png" alt="Unsupported field rejected before key access">
+        <img class="shot" src="/screenshots/06-regression-suite.png" alt="Signer regression test output">
+      </div>
+      <div class="videos">
+        <a class="card video-link" href="https://www.youtube.com/watch?v=DSN4aAzx74M"><span>Short walkthrough</span>Review, validation, and signer boundary in 73 seconds.</a>
+        <a class="card video-link" href="https://www.youtube.com/watch?v=WluddGimj2k"><span>Detailed walkthrough</span>Full terminal evidence sequence and test output.</a>
+      </div>
+    </section>
+
+    <footer>
+      Signing and broadcasting are separate actions. This project emits a signed payload only. It is not a hardware wallet, HSM, external signer, or custody system.
+    </footer>
+  </main>
+</body>
+</html>
