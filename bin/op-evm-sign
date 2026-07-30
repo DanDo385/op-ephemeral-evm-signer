@@ -16,6 +16,20 @@ from pathlib import Path
 from eth_account import Account
 
 SEPOLIA_CHAIN_ID = 11155111
+SIGNABLE_FIELDS = frozenset(
+    {
+        "accessList",
+        "chainId",
+        "data",
+        "gas",
+        "maxFeePerGas",
+        "maxPriorityFeePerGas",
+        "nonce",
+        "to",
+        "type",
+        "value",
+    }
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -25,6 +39,11 @@ def parse_args() -> argparse.Namespace:
         required=True,
         type=Path,
         help="Path to non-secret unsigned EIP-1559 transaction JSON.",
+    )
+    parser.add_argument(
+        "--review",
+        action="store_true",
+        help="Render the validated transaction for human review without reading a private key.",
     )
     return parser.parse_args()
 
@@ -37,6 +56,10 @@ def read_private_key_from_stdin() -> bytearray:
 
 
 def validate_transaction(transaction: dict) -> None:
+    unsupported_fields = sorted(set(transaction).difference(SIGNABLE_FIELDS))
+    if unsupported_fields:
+        raise ValueError(f"Unsupported transaction fields: {', '.join(unsupported_fields)}")
+
     chain_id = transaction.get("chainId")
     if type(chain_id) is not int or chain_id != SEPOLIA_CHAIN_ID:
         raise ValueError(
@@ -47,12 +70,33 @@ def validate_transaction(transaction: dict) -> None:
         raise ValueError("Refuses transaction type; only integer EIP-1559 type 2 is allowed.")
 
 
+def render_review(transaction: dict) -> str:
+    return "\n".join(
+        (
+            "Sepolia EIP-1559 transaction review",
+            f"chainId: {transaction['chainId']}",
+            f"type: {transaction['type']}",
+            f"to: {transaction['to']}",
+            f"value: {transaction['value']} wei",
+            f"nonce: {transaction['nonce']}",
+            f"gas: {transaction['gas']}",
+            f"maxFeePerGas: {transaction['maxFeePerGas']} wei",
+            f"maxPriorityFeePerGas: {transaction['maxPriorityFeePerGas']} wei",
+            f"data: {transaction.get('data', '<absent>')}",
+            f"accessList: {json.dumps(transaction.get('accessList', '<absent>'), sort_keys=True)}",
+        )
+    )
+
+
 def main() -> int:
     args = parse_args()
     key = bytearray()
     try:
         transaction = json.loads(args.tx_json.read_text(encoding="utf-8"))
         validate_transaction(transaction)
+        if args.review:
+            print(render_review(transaction))
+            return 0
         key = read_private_key_from_stdin()
         key_text = bytes(key).decode("ascii")
         if key_text.startswith("0x"):

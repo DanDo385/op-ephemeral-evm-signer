@@ -83,6 +83,86 @@ def test_1password_wrapper_pipes_key_without_passing_it_as_an_argument(tmp_path)
     assert TEST_KEY not in result.stdout
 
 
+def test_review_renders_a_sepolia_transaction_without_reading_private_key(tmp_path):
+    tx_path = tmp_path / "unsigned-tx.json"
+    tx_path.write_text(
+        json.dumps(
+            {
+                "chainId": 11155111,
+                "nonce": 7,
+                "to": "0x000000000000000000000000000000000000dEaD",
+                "value": 0,
+                "gas": 21000,
+                "maxFeePerGas": 2_000_000_000,
+                "maxPriorityFeePerGas": 1_000_000_000,
+                "data": "0xdeadbeef",
+                "accessList": [
+                    {
+                        "address": "0x0000000000000000000000000000000000000001",
+                        "storageKeys": [],
+                    }
+                ],
+                "type": 2,
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    result = subprocess.run(
+        [sys.executable, str(CLI), "--review", "--tx-json", str(tx_path)],
+        input="review-stdin-sentinel",
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.splitlines() == [
+        "Sepolia EIP-1559 transaction review",
+        "chainId: 11155111",
+        "type: 2",
+        "to: 0x000000000000000000000000000000000000dEaD",
+        "value: 0 wei",
+        "nonce: 7",
+        "gas: 21000",
+        "maxFeePerGas: 2000000000 wei",
+        "maxPriorityFeePerGas: 1000000000 wei",
+        "data: 0xdeadbeef",
+        "accessList: [{\"address\": \"0x0000000000000000000000000000000000000001\", \"storageKeys\": []}]",
+    ]
+    assert "review-stdin-sentinel" not in result.stdout
+    assert "review-stdin-sentinel" not in result.stderr
+    assert "private key from standard input" not in result.stderr.lower()
+
+
+def test_rejects_unknown_transaction_fields_before_reading_private_key(tmp_path):
+    tx = {
+        "chainId": 11155111,
+        "nonce": 0,
+        "to": "0x000000000000000000000000000000000000dEaD",
+        "value": 0,
+        "gas": 21000,
+        "maxFeePerGas": 2_000_000_000,
+        "maxPriorityFeePerGas": 1_000_000_000,
+        "type": 2,
+        "gasPrice": 1,
+    }
+    tx_path = tmp_path / "unknown-field-tx.json"
+    tx_path.write_text(json.dumps(tx), encoding="utf-8")
+
+    result = subprocess.run(
+        [sys.executable, str(CLI), "--tx-json", str(tx_path)],
+        input="",
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+    assert result.returncode != 0
+    assert "unsupported transaction fields: gasprice" in result.stderr.lower()
+    assert "private key from standard input" not in result.stderr.lower()
+
+
 def test_rejects_non_sepolia_chain_before_reading_private_key(tmp_path):
     tx_path = tmp_path / "mainnet-shaped-tx.json"
     tx_path.write_text(
@@ -139,7 +219,7 @@ def test_rejects_legacy_transaction_before_reading_private_key(tmp_path):
     )
 
     assert result.returncode != 0
-    assert "eip-1559 type 2" in result.stderr.lower()
+    assert "unsupported transaction fields: gasprice" in result.stderr.lower()
     assert "private key from standard input" not in result.stderr.lower()
 
 

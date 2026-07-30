@@ -48,9 +48,15 @@ source config/1password-reference.env
 
 `OP_EVM_PRIVATE_KEY_REF` contains an item path, not a secret. The real locator is Git-ignored to keep personal vault and item identifiers out of the public repository. Do **not** use `op run --env-file` with this file: that would resolve the reference into an environment variable, while this project needs the reference so its wrapper can pipe `op read` directly into signer stdin.
 
-## Sign an unsigned Sepolia transaction
+## Review, then sign an unsigned Sepolia transaction
 
-Inspect the non-secret transaction JSON first. Signing something you have not reviewed is dumb and avoidable.
+Review the exact non-secret JSON first. This command validates the Sepolia/type-2 boundary and never reads a private key:
+
+```bash
+.venv/bin/python bin/op-evm-sign --review --tx-json examples/sepolia-transfer.json
+```
+
+Only after the displayed destination, value, nonce, gas limit, fee caps, calldata, and access list are acceptable should you sign. The signer rejects fields outside its reviewed EIP-1559 schema before reading a key.
 
 ```bash
 bin/sign-with-1password --tx-json examples/sepolia-transfer.json
@@ -75,7 +81,9 @@ The suite verifies that:
 - a generated ephemeral key supplied on stdin signs an EIP-1559 transaction;
 - the output never includes that key;
 - the 1Password wrapper invokes `op read` with `OP_CACHE=false` and passes a non-secret `op://` reference only;
-- empty stdin is rejected.
+- review mode renders calldata and access-list contents without consuming stdin;
+- non-Sepolia, non-type-2, non-integer, and unsupported-field payloads are rejected before key access;
+- empty stdin is rejected after a valid transaction preflight.
 
 ## Project layout
 
