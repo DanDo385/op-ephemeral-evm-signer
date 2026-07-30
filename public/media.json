@@ -1,0 +1,58 @@
+{
+  "captureProvenance": {
+    "method": "deterministic pseudo-terminal replay of asserted local CLI commands",
+    "servedUi": "local CLI",
+    "privateKeyAccessed": false,
+    "broadcastAttempted": false,
+    "states": [
+      {
+        "label": "01 · Security boundary",
+        "filename": "01-security-boundary.png",
+        "returncode": 0,
+        "sha256": "39b4dc9275d193928f96ebaf64b2ef7994efd0c7442994b714584d3691e96770",
+        "argv": ["sed", "-n", "1,24p", "README.md"]
+      },
+      {
+        "label": "02 · Published release state",
+        "filename": "02-published-release-state.png",
+        "returncode": 0,
+        "sha256": "fefadeeb6241f022c60fd81607864f1634bf6b92b844905be31357af45a5ef88",
+        "argv": ["git", "log", "-1", "--oneline"]
+      },
+      {
+        "label": "03 · Zero-value Sepolia review",
+        "filename": "03-zero-value-review.png",
+        "returncode": 0,
+        "sha256": "83233875707a86a2dbf7e22b2a8d1339588f2d7fe948c9e0ff33a4a6cea11126",
+        "argv": [".venv/bin/python", "bin/op-evm-sign", "--review", "--tx-json", "examples/sepolia-transfer.json"]
+      },
+      {
+        "label": "04 · Calldata and access-list review",
+        "filename": "04-calldata-access-list-review.png",
+        "returncode": 0,
+        "sha256": "65af446238a067bddf8b3824582ee7a27cab715676f4a92b000b651b46cd727c",
+        "argv": [".venv/bin/python", "bin/op-evm-sign", "--review", "--tx-json", "<temporary>/calldata.json"]
+      },
+      {
+        "label": "05 · Reject unsupported field before key access",
+        "filename": "05-pre-key-rejection.png",
+        "returncode": 2,
+        "sha256": "ebbab39648f6cc46952e143aa09d87debb6bc103a8fdccd4b15f71802a0c079b",
+        "argv": [".venv/bin/python", "bin/op-evm-sign", "--tx-json", "<temporary>/unsupported.json"]
+      },
+      {
+        "label": "06 · Regression suite",
+        "filename": "06-regression-suite.png",
+        "returncode": 0,
+        "sha256": "bec8356585f7ea81a578d774a7e8ae58db60da5788917a97d90e4fe028ec87c9",
+        "argv": ["make", "test"]
+      }
+    ]
+  },
+  "shortClip": {
+    "youtubeUrl": "https://www.youtube.com/watch?v=DSN4aAzx74M"
+  },
+  "longClip": {
+    "youtubeUrl": "https://www.youtube.com/watch?v=WluddGimj2k"
+  }
+}

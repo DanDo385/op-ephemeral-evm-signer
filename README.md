@@ -8,6 +8,10 @@ A narrowly scoped Ethereum transaction-signing demo:
 
 The private key is never stored in this repository, a `.env`, a plaintext keyfile, a command-line argument, or the output JSON. The signer emits only the derived address, signed raw transaction, and transaction hash.
 
+![Terminal walkthrough of Sepolia EIP-1559 review](public/gif/preview.gif)
+
+[Short walkthrough](https://www.youtube.com/watch?v=DSN4aAzx74M) · [Detailed walkthrough](https://www.youtube.com/watch?v=WluddGimj2k) · [Source](https://github.com/DanDo385/op-ephemeral-evm-signer)
+
 ## Security claim, precisely
 
 This project demonstrates **no plaintext private-key file on the host**.
@@ -85,12 +89,28 @@ The suite verifies that:
 - non-Sepolia, non-type-2, non-integer, and unsupported-field payloads are rejected before key access;
 - empty stdin is rejected after a valid transaction preflight.
 
+## Evidence walkthrough
+
+The media kit is a deterministic pseudo-terminal replay of asserted local CLI commands. It captures the real review and validation paths without accessing a private key, signing, invoking an RPC endpoint, or broadcasting a transaction.
+
+![Zero-value Sepolia transaction review](public/screenshots/03-zero-value-review.png)
+
+![Calldata and access-list inspection](public/screenshots/04-calldata-access-list-review.png)
+
+![Unsupported field rejected before key access](public/screenshots/05-pre-key-rejection.png)
+
+![Regression suite](public/screenshots/06-regression-suite.png)
+
 ## Project layout
 
 ```text
 bin/op-evm-sign          stdin-only EIP-1559 signer
 bin/sign-with-1password  1Password `op read` pipe wrapper
 examples/                non-secret unsigned transaction samples
+public/screenshots/      asserted terminal evidence states
+public/gif/preview.gif   rotating README preview
+public/demos/            short and detailed walkthrough MP4s
+public/media.json        capture provenance and verified YouTube URLs
 tests/                   behavior and integration-boundary tests
 ```
 
