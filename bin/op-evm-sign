@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Sign one EIP-1559 transaction with a private key supplied only on stdin.
+
+This program intentionally has no --private-key argument and never reads key
+material from files or environment variables. It is designed for a pipeline
+such as: `op read "$OP_EVM_PRIVATE_KEY_REF" | bin/op-evm-sign --tx-json tx.json`.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from eth_account import Account
+
+SEPOLIA_CHAIN_ID = 11155111
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--tx-json",
+        required=True,
+        type=Path,
+        help="Path to non-secret unsigned EIP-1559 transaction JSON.",
+    )
+    return parser.parse_args()
+
+
+def read_private_key_from_stdin() -> bytearray:
+    key = bytearray(sys.stdin.buffer.readline().strip())
+    if not key:
+        raise ValueError("Expected a private key from standard input.")
+    return key
+
+
+def validate_transaction(transaction: dict) -> None:
+    chain_id = transaction.get("chainId")
+    if type(chain_id) is not int or chain_id != SEPOLIA_CHAIN_ID:
+        raise ValueError(
+            f"Refuses chainId {chain_id!r}; only integer Sepolia chainId {SEPOLIA_CHAIN_ID} is allowed."
+        )
+    transaction_type = transaction.get("type")
+    if type(transaction_type) is not int or transaction_type != 2:
+        raise ValueError("Refuses transaction type; only integer EIP-1559 type 2 is allowed.")
+
+
+def main() -> int:
+    args = parse_args()
+    key = bytearray()
+    try:
+        transaction = json.loads(args.tx_json.read_text(encoding="utf-8"))
+        validate_transaction(transaction)
+        key = read_private_key_from_stdin()
+        key_text = bytes(key).decode("ascii")
+        if key_text.startswith("0x"):
+            key_text = key_text[2:]
+        account = Account.from_key(bytes.fromhex(key_text))
+        signed = account.sign_transaction(transaction)
+        print(
+            json.dumps(
+                {
+                    "from": account.address,
+                    "rawTransaction": "0x" + signed.raw_transaction.hex(),
+                    "transactionHash": "0x" + signed.hash.hex(),
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    finally:
+        for index in range(len(key)):
+            key[index] = 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
