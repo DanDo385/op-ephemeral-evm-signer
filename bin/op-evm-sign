@@ -10,12 +10,26 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
 from eth_account import Account
 
 SEPOLIA_CHAIN_ID = 11155111
+ADDRESS_RE = re.compile(r"^0x[0-9a-fA-F]{40}$")
+HEX_DATA_RE = re.compile(r"^0x([0-9a-fA-F]{2})*$")
+STORAGE_KEY_RE = re.compile(r"^0x[0-9a-fA-F]{64}$")
+REQUIRED_FIELDS = (
+    "chainId",
+    "type",
+    "nonce",
+    "to",
+    "value",
+    "gas",
+    "maxFeePerGas",
+    "maxPriorityFeePerGas",
+)
 SIGNABLE_FIELDS = frozenset(
     {
         "accessList",
@@ -48,26 +62,120 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
+def require_non_negative_int(transaction: dict, field: str) -> int:
+    value = transaction.get(field)
+    if type(value) is not int:
+        raise ValueError(f"{field} must be a non-negative integer, got {value!r}.")
+    if value < 0:
+        raise ValueError(f"{field} must be a non-negative integer, got {value!r}.")
+    return value
+
+
+def require_positive_int(transaction: dict, field: str) -> int:
+    value = require_non_negative_int(transaction, field)
+    if value == 0:
+        raise ValueError(f"{field} must be a positive integer, got {value!r}.")
+    return value
+
+
+def require_address(value: object, field: str) -> str:
+    if type(value) is not str or not ADDRESS_RE.fullmatch(value):
+        raise ValueError(f"{field} must be a 20-byte 0x-prefixed address, got {value!r}.")
+    return value
+
+
+def validate_access_list(access_list: object) -> None:
+    if type(access_list) is not list:
+        raise ValueError(f"accessList must be a list, got {access_list!r}.")
+    for index, entry in enumerate(access_list):
+        if type(entry) is not dict:
+            raise ValueError(f"accessList[{index}] must be an object, got {entry!r}.")
+        unknown = sorted(set(entry).difference({"address", "storageKeys"}))
+        if unknown:
+            raise ValueError(
+                f"accessList[{index}] has unsupported fields: {', '.join(unknown)}"
+            )
+        if "address" not in entry or "storageKeys" not in entry:
+            raise ValueError(
+                f"accessList[{index}] requires both address and storageKeys."
+            )
+        require_address(entry["address"], f"accessList[{index}].address")
+        storage_keys = entry["storageKeys"]
+        if type(storage_keys) is not list:
+            raise ValueError(
+                f"accessList[{index}].storageKeys must be a list, got {storage_keys!r}."
+            )
+        for key_index, storage_key in enumerate(storage_keys):
+            if type(storage_key) is not str or not STORAGE_KEY_RE.fullmatch(storage_key):
+                raise ValueError(
+                    f"accessList[{index}].storageKeys[{key_index}] must be a "
+                    f"32-byte 0x-prefixed hex string, got {storage_key!r}."
+                )
+
+
+def validate_transaction(transaction: object) -> dict:
+    if type(transaction) is not dict:
+        raise ValueError("Transaction JSON must be an object.")
+
+    unsupported_fields = sorted(set(transaction).difference(SIGNABLE_FIELDS))
+    if unsupported_fields:
+        raise ValueError(f"Unsupported transaction fields: {', '.join(unsupported_fields)}")
+
+    missing = [field for field in REQUIRED_FIELDS if field not in transaction]
+    if missing:
+        raise ValueError(f"Missing required transaction fields: {', '.join(missing)}")
+
+    chain_id = transaction["chainId"]
+    if type(chain_id) is not int or chain_id != SEPOLIA_CHAIN_ID:
+        raise ValueError(
+            f"Refuses chainId {chain_id!r}; only integer Sepolia chainId {SEPOLIA_CHAIN_ID} is allowed."
+        )
+
+    transaction_type = transaction["type"]
+    if type(transaction_type) is not int or transaction_type != 2:
+        raise ValueError("Refuses transaction type; only integer EIP-1559 type 2 is allowed.")
+
+    require_address(transaction["to"], "to")
+    require_non_negative_int(transaction, "nonce")
+    require_non_negative_int(transaction, "value")
+    require_positive_int(transaction, "gas")
+    require_non_negative_int(transaction, "maxFeePerGas")
+    require_non_negative_int(transaction, "maxPriorityFeePerGas")
+
+    if "data" in transaction:
+        data = transaction["data"]
+        if type(data) is not str or not HEX_DATA_RE.fullmatch(data):
+            raise ValueError(
+                f"data must be 0x-prefixed even-length hex, got {data!r}."
+            )
+
+    if "accessList" in transaction:
+        validate_access_list(transaction["accessList"])
+
+    return transaction
+
+
+def parse_private_key_hex(key: bytearray) -> bytes:
+    try:
+        key_text = bytes(key).decode("ascii")
+    except UnicodeDecodeError as error:
+        raise ValueError("Private key must be ASCII hex.") from error
+
+    if key_text.lower().startswith("0x"):
+        key_text = key_text[2:]
+    if len(key_text) != 64:
+        raise ValueError("Private key must be 32 bytes of hex (64 hex chars, optional 0x prefix).")
+    try:
+        return bytes.fromhex(key_text)
+    except ValueError as error:
+        raise ValueError("Private key must be hexadecimal.") from error
+
+
 def read_private_key_from_stdin() -> bytearray:
     key = bytearray(sys.stdin.buffer.readline().strip())
     if not key:
         raise ValueError("Expected a private key from standard input.")
     return key
-
-
-def validate_transaction(transaction: dict) -> None:
-    unsupported_fields = sorted(set(transaction).difference(SIGNABLE_FIELDS))
-    if unsupported_fields:
-        raise ValueError(f"Unsupported transaction fields: {', '.join(unsupported_fields)}")
-
-    chain_id = transaction.get("chainId")
-    if type(chain_id) is not int or chain_id != SEPOLIA_CHAIN_ID:
-        raise ValueError(
-            f"Refuses chainId {chain_id!r}; only integer Sepolia chainId {SEPOLIA_CHAIN_ID} is allowed."
-        )
-    transaction_type = transaction.get("type")
-    if type(transaction_type) is not int or transaction_type != 2:
-        raise ValueError("Refuses transaction type; only integer EIP-1559 type 2 is allowed.")
 
 
 def render_review(transaction: dict) -> str:
@@ -92,16 +200,18 @@ def main() -> int:
     args = parse_args()
     key = bytearray()
     try:
-        transaction = json.loads(args.tx_json.read_text(encoding="utf-8"))
+        try:
+            transaction = json.loads(args.tx_json.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as error:
+            raise ValueError(f"Invalid transaction JSON: {error}") from error
+
         validate_transaction(transaction)
         if args.review:
             print(render_review(transaction))
             return 0
+
         key = read_private_key_from_stdin()
-        key_text = bytes(key).decode("ascii")
-        if key_text.startswith("0x"):
-            key_text = key_text[2:]
-        account = Account.from_key(bytes.fromhex(key_text))
+        account = Account.from_key(parse_private_key_hex(key))
         signed = account.sign_transaction(transaction)
         print(
             json.dumps(
@@ -114,7 +224,10 @@ def main() -> int:
             )
         )
         return 0
-    except (OSError, ValueError, json.JSONDecodeError) as error:
+    except (OSError, ValueError) as error:
+        print(f"error: {error}", file=sys.stderr)
+        return 2
+    except Exception as error:  # noqa: BLE001 - boundary tool: never dump stack traces
         print(f"error: {error}", file=sys.stderr)
         return 2
     finally:

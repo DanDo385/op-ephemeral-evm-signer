@@ -54,26 +54,39 @@ source config/1password-reference.env
 
 ## Review, then sign an unsigned Sepolia transaction
 
-Review the exact non-secret JSON first. This command validates the Sepolia/type-2 boundary and never reads a private key:
+Review the exact non-secret JSON first. Review never reads a private key. The 1Password wrapper short-circuits on `--review` and does not call `op read`:
 
 ```bash
+bin/sign-with-1password --review --tx-json examples/sepolia-transfer.json
+# equivalent direct path:
 .venv/bin/python bin/op-evm-sign --review --tx-json examples/sepolia-transfer.json
 ```
 
-Only after the displayed destination, value, nonce, gas limit, fee caps, calldata, and access list are acceptable should you sign. The signer rejects fields outside its reviewed EIP-1559 schema before reading a key.
+Only after the displayed destination, value, nonce, gas limit, fee caps, calldata, and access list are acceptable should you sign. Schema validation runs before any key access.
 
 ```bash
 bin/sign-with-1password --tx-json examples/sepolia-transfer.json
 ```
 
-The wrapper runs this data flow:
+The sign path runs this data flow:
 
 ```bash
 OP_CACHE=false op read "$OP_EVM_PRIVATE_KEY_REF" |
   .venv/bin/python bin/op-evm-sign --tx-json examples/sepolia-transfer.json
 ```
 
-The signer validates the transaction before reading the key and accepts only Sepolia EIP-1559 transactions (`chainId: 11155111`, `type: 2`). It prints JSON with `from`, `rawTransaction`, and `transactionHash`. It does not send the transaction to an RPC endpoint. Broadcast must be a separately reviewed action.
+Accepted payloads are Sepolia EIP-1559 transfers only:
+
+- `chainId` must be integer `11155111`
+- `type` must be integer `2`
+- required fields: `chainId`, `type`, `nonce`, `to`, `value`, `gas`, `maxFeePerGas`, `maxPriorityFeePerGas`
+- `to` must be a 20-byte `0x` address (contract creation is refused)
+- numeric fields must be non-negative integers (`gas` > 0); hex-string amounts are refused
+- optional `data` must be `0x`-prefixed even-length hex
+- optional `accessList` must be well-formed address/storage-key objects
+- unknown fields (including legacy `gasPrice`) are refused
+
+The signer prints JSON with `from`, `rawTransaction`, and `transactionHash`. It does not send the transaction to an RPC endpoint. Broadcast must be a separately reviewed action. Expected failures print `error: ...` on stderr with no stack trace.
 
 ## Test
 
@@ -85,9 +98,11 @@ The suite verifies that:
 - a generated ephemeral key supplied on stdin signs an EIP-1559 transaction;
 - the output never includes that key;
 - the 1Password wrapper invokes `op read` with `OP_CACHE=false` and passes a non-secret `op://` reference only;
+- wrapper `--review` never invokes `op`;
 - review mode renders calldata and access-list contents without consuming stdin;
-- non-Sepolia, non-type-2, non-integer, and unsupported-field payloads are rejected before key access;
-- empty stdin is rejected after a valid transaction preflight.
+- missing `to`, null `to`, float/hex amounts, zero gas, bad data/accessList, non-Sepolia, non-type-2, and unsupported fields are rejected before key access;
+- review and sign share the same schema;
+- empty or malformed stdin keys fail cleanly after a valid transaction preflight.
 
 ## Evidence walkthrough
 
